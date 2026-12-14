@@ -143,7 +143,16 @@ td.center,th.center{text-align:center}
   font:inherit;
   background:#fff;
 }
-.name-edit:focus{border-color:var(--gildan-blue);outline:none}
+.name-edit:focus,.expiry-edit:focus{border-color:var(--gildan-blue);outline:none}
+.expiry-edit{
+  width:145px;
+  min-width:130px;
+  padding:5px 7px;
+  border:1px solid #d3d8e0;
+  border-radius:6px;
+  font:inherit;
+  background:#fff;
+}
 .dup{color:var(--danger);font-weight:700}
 .empty{
   text-align:center;
@@ -226,6 +235,11 @@ td.center,th.center{text-align:center}
   object-fit:cover;
   border:1px solid #111;
   background:#eee;
+}
+/* Los logos panorámicos se encajan en el mismo marco de la foto sin recortarse. */
+.front .photo.logo-image{
+  object-fit:contain;
+  background:#fff;
 }
 .front .photo.placeholder{
   display:flex;align-items:center;justify-content:center;
@@ -551,6 +565,19 @@ function formatDate(d){
   return String(d.getDate()).padStart(2,"0") + "/" +
          String(d.getMonth()+1).padStart(2,"0") + "/" +
          d.getFullYear();
+}
+
+// Valor local YYYY-MM-DD para el control editable, evitando desfases por zona horaria.
+function dateInputValue(d){
+  if(!d || isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+
+function dateFromInput(value){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month-1, day, 12);
+  return date.getFullYear() === year && date.getMonth() === month-1 && date.getDate() === day ? date : null;
 }
 
 function addMonths(date, months){
@@ -1133,7 +1160,7 @@ function renderTable(){
       <th class="center"><input type="checkbox" id="selectAll" ${allSel?"checked":""} title="Seleccionar todos"></th>
       <th class="center">#</th>
       <th>Nombre en el carnet</th><th>DNI</th><th>Cargo / Puesto</th>
-      <th>Tipo</th><th>Emisión</th><th>Vencimiento</th>
+      <th>Tipo</th><th>Emisión</th><th>Vencimiento (editable)</th>
     </tr></thead><tbody>`;
   for(const r of data){
     h+=`<tr class="${r.selected?"":"row-off"}">
@@ -1144,7 +1171,7 @@ function renderTable(){
       <td>${esc(r.cargo)}</td>
       <td>${esc(r.type)}</td>
       <td>${esc(formatDate(r.emission))}</td>
-      <td>${esc(formatDate(r.expiry))}</td>
+      <td><input type="date" class="expiry-edit" data-idx="${r.index}" value="${dateInputValue(r.expiry)}" aria-label="Fecha de vencimiento del carnet de ${esc(r.name)}" title="Editar vencimiento"></td>
     </tr>`;
   }
   h+="</tbody></table>";
@@ -1259,7 +1286,7 @@ function printCarnet(r, pos){
   const cardType = currentCardType();
   const colors = currentCardTypeColor();
   const photoHtml = r.photo
-    ? `<img class="photo" src="${r.photo}">`
+    ? `<img class="photo" src="${r.photo}" onload="this.classList.toggle('logo-image', this.naturalWidth / this.naturalHeight > 1.25)" alt="Foto o logo">`
     : `<div class="photo placeholder">SIN FOTO</div>`;
   return `<div class="print-carnet ${pos}">
     <div class="front">
@@ -1420,7 +1447,7 @@ $("cutMarks").addEventListener("change",()=>{
   renderPrint();
 });
 
-// ===== (4) y (7): selección e edición de nombres en la tabla =====
+// ===== Selección y edición de nombres y vencimientos en la tabla =====
 $("tableWrap").addEventListener("change", e=>{
   if(e.target.id === "selectAll"){
     const on = e.target.checked;
@@ -1448,13 +1475,24 @@ $("tableWrap").addEventListener("change", e=>{
 // El nombre impreso se puede corregir a mano (apellidos compuestos, apodos,
 // nombres muy largos). No se re-dibuja la tabla para no perder el cursor.
 $("tableWrap").addEventListener("input", e=>{
-  if(!e.target.classList.contains("name-edit")) return;
   const idx = Number(e.target.dataset.idx);
   const rec = records.find(r=>r.index === idx);
   if(!rec) return;
-  rec.name = e.target.value;
-  clearTimeout(window.__nameTimer);
-  window.__nameTimer = setTimeout(()=>{ renderPreview(); renderPrint(); }, 250);
+
+  if(e.target.classList.contains("name-edit")){
+    rec.name = e.target.value;
+    clearTimeout(window.__nameTimer);
+    window.__nameTimer = setTimeout(()=>{ renderPreview(); renderPrint(); }, 250);
+    return;
+  }
+
+  if(e.target.classList.contains("expiry-edit")){
+    const expiry = dateFromInput(e.target.value);
+    if(!expiry) return; // Conserva el último valor válido mientras se edita.
+    rec.expiry = expiry;
+    renderPreview();
+    renderPrint();
+  }
 });
 
 $("previewBtn").addEventListener("click",()=>{
@@ -1503,4 +1541,5 @@ $("clearBtn").addEventListener("click",()=>{
   if(prefs.company) $("companyInput").value = prefs.company;
 })();
 </script>
+</body>
 </html>

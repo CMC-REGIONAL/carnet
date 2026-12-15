@@ -1499,8 +1499,29 @@ $("previewBtn").addEventListener("click",()=>{
   $("preview").scrollIntoView({behavior:"smooth"});
 });
 
-$("printBtn").addEventListener("click",()=>{
+// Asegura que las imágenes del área de impresión ya estén cargadas antes de
+// imprimir; de lo contrario, el navegador puede iniciar la impresión antes de
+// detectar cuáles son logos panorámicos y aplicarles object-fit: contain.
+async function preparePrintImages(){
+  const images = [...document.querySelectorAll("#printArea img.photo")];
+  await Promise.all(images.map(img=>{
+    if(img.complete) return Promise.resolve();
+    return new Promise(resolve=>{
+      const done = ()=>resolve();
+      img.addEventListener("load", done, {once:true});
+      img.addEventListener("error", done, {once:true});
+      setTimeout(done, 5000);
+    });
+  }));
+  images.forEach(img=>{
+    const ratio = img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0;
+    img.classList.toggle("logo-image", ratio > 1.25);
+  });
+}
+
+$("printBtn").addEventListener("click",async ()=>{
   renderPrint();
+  await preparePrintImages();
   window.print();
 });
 
@@ -1541,5 +1562,4 @@ $("clearBtn").addEventListener("click",()=>{
   if(prefs.company) $("companyInput").value = prefs.company;
 })();
 </script>
-</body>
 </html>
